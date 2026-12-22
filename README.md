@@ -45,7 +45,7 @@ Needs the Xcode Command Line Tools (`xcode-select --install`).
 
 The tap changes key events, so macOS wants Accessibility access for it. The first start asks for it. If no prompt appears, open System Settings > Privacy & Security > Accessibility, click +, pick the installed binary (`~/.local/bin/numpad-arrows-tap`; in the file dialog, Cmd+Shift+G and paste the path) and switch it on.
 
-Until access is given the program exits with `no event tap`, and launchd starts it again every 10 seconds, so the keys start working shortly after you flip the switch. No restart or log out needed.
+Until access is given the program waits and retries every 2 seconds, so the keys start working shortly after you flip the switch. No restart or log out needed. If macOS still refuses the tap about ten seconds after access shows as given, the program exits once and launchd starts it again.
 
 The binary is ad-hoc signed, so macOS ties the permission to that exact build. After a rebuild and reinstall, switch the entry off and on again (or remove it and add it back).
 
@@ -55,7 +55,7 @@ Check that it runs:
 launchctl print gui/$(id -u)/org.watchthelight.numpad-arrows | grep -E 'state|last exit'
 ```
 
-`state = running` means it is working. A repeating `last exit code = 1` means it still has no Accessibility access.
+`state = running` means the program is up. It also stays running while it waits for Accessibility access, so if the keys do nothing, check that the binary is switched on in System Settings > Privacy & Security > Accessibility.
 
 ## Changing the keys
 
