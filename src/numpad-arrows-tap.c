@@ -6,6 +6,7 @@
 // org.watchthelight.numpad-arrows.
 #include <ApplicationServices/ApplicationServices.h>
 #include <stdio.h>
+#include <unistd.h>
 
 // The mapping. Left column: the key you press, right column: the key macOS sees. Values are macOS virtual keycodes
 // (kVK_* in <HIToolbox/Events.h>); docs/HOW-IT-WORKS.md lists the keypad and arrow ones. Rebuild after a change.
@@ -36,16 +37,23 @@ static CGEventRef cb(CGEventTapProxy proxy, CGEventType type, CGEventRef ev, voi
 }
 
 int main(void) {
-    // ask macOS to show the Accessibility prompt the first time (no-op once granted)
-    const void *k[] = { kAXTrustedCheckOptionPrompt }, *v[] = { kCFBooleanTrue };
-    CFDictionaryRef opt = CFDictionaryCreate(NULL, k, v, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
-    AXIsProcessTrustedWithOptions(opt);
-    CFRelease(opt);
     CGEventMask mask = CGEventMaskBit(kCGEventKeyDown) | CGEventMaskBit(kCGEventKeyUp);
-    gTap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault, mask, cb, NULL);
-    if (!gTap) {
-        fprintf(stderr, "numpad-arrows-tap: no event tap (grant Accessibility to this binary)\n");
-        return 1;   // launchd restarts it; it works as soon as permission is given
+    // Ask macOS for the Accessibility prompt once per start, and only when access is missing. Then wait here for the
+    // permission instead of exiting: an exit makes launchd start the program again ten seconds later, and every
+    // start would show the prompt again.
+    if (!AXIsProcessTrusted()) {
+        const void *k[] = { kAXTrustedCheckOptionPrompt }, *v[] = { kCFBooleanTrue };
+        CFDictionaryRef opt = CFDictionaryCreate(NULL, k, v, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+        AXIsProcessTrustedWithOptions(opt);
+        CFRelease(opt);
+        fprintf(stderr, "numpad-arrows-tap: waiting for Accessibility access (grant it to this binary)\n");
+    }
+    int stale = 0;
+    while (!(gTap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault, mask, cb, NULL))) {
+        // access is shown as given but the tap still fails: this process may hold the old state, so exit and let launchd
+        // start it again (it is trusted at the start then, so no prompt)
+        if (AXIsProcessTrusted() && ++stale >= 5) { fprintf(stderr, "numpad-arrows-tap: access is given but no tap yet; restarting\n"); return 1; }
+        sleep(2);   // no prompt here; the tap works as soon as permission is given
     }
     CFRunLoopSourceRef src = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, gTap, 0);
     CFRunLoopAddSource(CFRunLoopGetCurrent(), src, kCFRunLoopCommonModes);
