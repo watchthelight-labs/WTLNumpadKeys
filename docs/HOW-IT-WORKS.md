@@ -12,7 +12,7 @@ A third option is Karabiner-Elements, which grabs the device through its own vir
 
 ## The tap
 
-`main` asks for Accessibility access with `AXIsProcessTrustedWithOptions` (that shows the system prompt once), then creates the tap:
+`main` checks `AXIsProcessTrusted`. If access is missing it asks once with `AXIsProcessTrustedWithOptions` (that shows the system prompt), then creates the tap:
 
 ```c
 CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault,
@@ -23,7 +23,7 @@ CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDef
 - `kCGHeadInsertEventTap`: ahead of other taps, so other tools see the arrow key, not the digit.
 - `kCGEventTapOptionDefault`: an active tap that may change events. This is what needs Accessibility; a listen-only tap would need Input Monitoring instead and could not change anything.
 
-Without permission, `CGEventTapCreate` returns NULL. The program prints `no event tap` and exits 1, and the LaunchAgent (`KeepAlive`, `ThrottleInterval` 10) starts it again ten seconds later. Once access is given, the next start works.
+Without permission, `CGEventTapCreate` returns NULL. The program stays running and tries again every 2 seconds without asking, and starts the tap as soon as access is given. It used to exit with status 1, so the LaunchAgent (`KeepAlive`, `ThrottleInterval` 10) started it again every ten seconds and each start showed the prompt again.
 
 For each key down and key up, the callback reads `kCGKeyboardEventKeycode`, looks it up in `kMap`, writes the new keycode back and returns the same event. Key repeat works because repeats are key downs too. Modifiers pass through, so Shift+keypad 1 is Shift+Left and selects text.
 
